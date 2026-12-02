@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Create animated vector sprites, refine them in the browser, and export PNG, SVG, and frames.">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Docs · SpriteSmith">
+  <meta property="og:description" content="Create animated vector sprites, refine them in the browser, and export PNG, SVG, and frames.">
+  <meta property="og:image" content="http://www.spritesmith.ai/assets/social-preview.png">
+  <title>Docs · SpriteSmith</title>
+  <link rel="canonical" href="http://www.spritesmith.ai/docs/">
+  <link rel="icon" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../" aria-label="SpriteSmith home"><img src="../assets/favicon.svg" width="31" height="31" alt="">SpriteSmith</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/">Quickstart</a><a href="../docs/" aria-current="page">Docs</a><a href="https://github.com/aviorstudio/spritesmith">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <details open><summary>Setup</summary><div class="on-page-subsections" role="group" aria-label="Setup topics"><a href="#setup">Choose a workflow</a>
+<a href="#configuration">Configure a service and token</a></div></details>
+      <details open><summary>Usage</summary><div class="on-page-subsections" role="group" aria-label="Usage topics"><a href="#usage">Refine a sprite</a>
+<a href="#formats">Export a pose or animation</a>
+<a href="#models">Select the generation model</a>
+<a href="#automation">Read a result in a script</a></div></details>
+      <details open><summary>Testing</summary><div class="on-page-subsections" role="group" aria-label="Testing topics"><a href="#testing">Check the installed client</a>
+<a href="#source">Verify a source checkout</a></div></details>
+      <details open><summary>Architecture</summary><div class="on-page-subsections" role="group" aria-label="Architecture topics"><a href="#architecture">Follow a generation job</a>
+<a href="#recovery">Resume after an interruption</a></div></details>
+      <details open><summary>Examples</summary><div class="on-page-subsections" role="group" aria-label="Examples topics"><a href="#examples">Save a transparent PNG</a>
+<a href="#leaf">Save an editable SVG</a></div></details>
+    </nav>
+  </aside>
+  <article class="article">
+    <h1 class="visually-hidden">Docs</h1>
+<section>
+  <h2 id="setup">Setup</h2>
+<div class="docs-sections">
+<section>
+  <h3 id="choose">Choose a workflow</h3>
+<p>The <a href="https://app.spritesmith.ai/">browser studio</a> combines references, chat, animation preview, and exports. The CLI connects to your service account and saves one pose per command. Install it for shell scripts and repeatable text-to-image jobs.</p>
+</section>
+<section>
+  <h3 id="configuration">Configure a service and token</h3>
+<p><code>SPRITESMITH_API_BASE</code> points at a hosted HTTPS service. Use <code>--api URL</code> to override it for one command. The default address is <code>http://127.0.0.1:8080</code> for local development.</p><p><code>SPRITESMITH_API_TOKEN</code> takes precedence over the token file. <code>SPRITESMITH_CONFIG_DIR</code> can select the directory containing that file.</p>
+</section>
+</div>
+</section>
+<section>
+  <h2 id="usage">Usage</h2>
+<div class="docs-sections">
+<section>
+  <h3 id="revise">Refine a sprite</h3>
+<p>Start by naming the subject and the intended motion. In the app, preview the animation before adding detail. Make one change at a time, such as adjusting the cadence or holding the first pose longer, so you can judge the effect.</p>
+</section>
+<section>
+  <h3 id="formats">Export a pose or animation</h3>
+<p>Choose PNG for a raster image or SVG to keep vector paths editable. The CLI exports the default pose in either format. Use the browser studio for animation sheets and individual frames.</p>
+</section>
+<section>
+  <h3 id="models">Select the generation model</h3>
+<p>The CLI uses Haiku by default. Use <code>--model opus</code> before the prompt to select Opus. The service keeps the model choice with the operation record. Keep the same selection when retrying the same operation.</p>
+</section>
+<section>
+  <h3 id="automation">Read a result in a script</h3>
+<p>Place <code>--json</code> before the command or before the prompt text. A successful result reports the saved path, format, and operation ID. Diagnostics go to stderr. Exit status 2 indicates invalid usage, and 1 indicates a failed operation.</p><div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy" hidden></button></div><pre tabindex="0"><code>spritesmith --json version</code></pre></div>
+</section>
+</div>
+</section>
+<section>
+  <h2 id="testing">Testing</h2>
+<div class="docs-sections">
+<section>
+  <h3 id="check">Check the installed client</h3>
+<div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy" hidden></button></div><pre tabindex="0"><code>spritesmith --version
+spritesmith --help</code></pre></div><p>Check these before using an API key. They report the installed build and available flags.</p>
+</section>
+<section>
+  <h3 id="source">Verify a source checkout</h3>
+<p>From the cloned repository, run the pinned Mise tasks in order. The integration suite uses disposable fixtures to exercise the client and installer.</p><div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy" hidden></button></div><pre tabindex="0"><code>mise run setup
+mise run build
+mise run test</code></pre></div>
+</section>
+</div>
+</section>
+<section>
+  <h2 id="architecture">Architecture</h2>
+<div class="docs-sections">
+<section>
+  <h3 id="job">Follow a generation job</h3>
+<figure class="diagram"><figcaption>From prompt to file</figcaption><ol class="flow"><li><strong>Prompt</strong><span>Describe the sprite</span></li><li class="focus-node"><strong>Generation</strong><span>The API creates and runs a job</span></li><li><strong>Review</strong><span>The client waits for completion</span></li><li><strong>Export</strong><span>Save the supported format</span></li></ol></figure><p>The CLI submits text and downloads the finished pose through the API. It waits for the server to complete the operation before creating the requested output file.</p>
+</section>
+<section>
+  <h3 id="recovery">Resume after an interruption</h3>
+<p>Keep the operation ID, prompt, and generation options. Use the same ID and input when retrying an interrupted request. An existing output file is preserved. If the service says the job needs reconciliation, check its state before starting a new request.</p>
+</section>
+</div>
+</section>
+<section>
+  <h2 id="examples">Examples</h2>
+<div class="docs-sections">
+<section>
+  <h3 id="lantern">Save a transparent PNG</h3>
+<p>Use PNG when you need a raster asset with transparency. This example uses the default vector generation mode and saves the resulting default pose as PNG. The lantern illustration shows the kind of subject the prompt describes.</p><figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>spritesmith prompt --operation-id lantern-v1 --out lantern.png &#x27;A walking lantern with warm amber glass&#x27;</code><button type="button" class="copy" data-copy aria-label="Copy lantern prompt command" title="Copy" hidden></button></figcaption><img src="../assets/lantern-sprite.png" width="640" height="640" alt="An illustrated amber lantern sprite with small feet and glowing glass" loading="lazy"></figure>
+</section>
+<section>
+  <h3 id="leaf">Save an editable SVG</h3>
+<p>Select SVG when you want to edit the paths after export. This leaf is an illustration of an SVG asset.</p><figure class="output"><figcaption class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>spritesmith prompt --format svg --operation-id leaf-v1 --out leaf.svg &#x27;A tiny forest spirit shaped like a leaf&#x27;</code><button type="button" class="copy" data-copy aria-label="Copy leaf prompt command" title="Copy" hidden></button></figcaption><img src="../assets/leaf-sprite.svg" width="320" height="320" alt="An illustrated green leaf sprite built from vector shapes" loading="lazy"></figure>
+</section>
+</div>
+</section>
+
+  </article>
+</div>
+  </main>
+</body>
+</html>
