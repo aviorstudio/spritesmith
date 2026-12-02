@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Create animated vector sprites, refine them in the browser, and export PNG, SVG, and frames.">
+  <meta name="theme-color" content="#101419">
+  <meta property="og:title" content="Quickstart · SpriteSmith">
+  <meta property="og:description" content="Create animated vector sprites, refine them in the browser, and export PNG, SVG, and frames.">
+  <meta property="og:image" content="http://www.spritesmith.ai/assets/social-preview.png">
+  <title>Quickstart · SpriteSmith</title>
+  <link rel="canonical" href="http://www.spritesmith.ai/start/">
+  <link rel="icon" href="../assets/favicon.svg">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/site.js" defer></script>
+
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../" aria-label="SpriteSmith home"><img src="../assets/favicon.svg" width="31" height="31" alt="">SpriteSmith</a>
+      <nav class="navigation" aria-label="Main navigation"><a href="../start/" aria-current="page">Quickstart</a><a href="../docs/">Docs</a><a href="https://github.com/aviorstudio/spritesmith">GitHub</a></nav>
+    </div>
+  </header>
+  <main id="main">
+<div class="docs-layout wrap">
+  <aside class="on-page">
+    <nav aria-label="On this page">
+      <a href="#studio">Create a sprite in the studio</a>
+      <a href="#install">Install the CLI</a>
+      <a href="#connect">Connect the CLI to your account</a>
+      <a href="#first-export">Download a pose</a>
+    </nav>
+  </aside>
+  <article class="article">
+    <h1 class="visually-hidden">Quickstart</h1>
+<section>
+  <h2 id="studio">Create a sprite in the studio</h2>
+<p>Sign in to the <a href="https://app.spritesmith.ai/">SpriteSmith app</a>. Describe one subject and how it should move. Use a reference image when you have a pose or silhouette to match. Review the result, then ask for a specific change before exporting.</p><p>Try “a walking lantern with warm amber glass, short feet, and a slow idle sway.”</p><figure class="output"><img src="../assets/lantern-sprite.png" width="640" height="640" alt="An illustrated amber lantern sprite with small feet and glowing glass" loading="lazy"></figure>
+</section>
+<section>
+  <h2 id="install">Install the CLI</h2>
+<p>The shell installer supports Linux and macOS on x86_64 and arm64. It verifies the release checksum and installs to <code>~/.local/bin</code>. Add that directory to your PATH if needed.</p><div class="listing"><div class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>curl -fsSL https://raw.githubusercontent.com/aviorstudio/spritesmith/main/install.sh | sh</code><button type="button" class="copy" data-copy aria-label="Copy install command" title="Copy" hidden></button></div></div><p>Download the Windows x86_64 archive from <a href="https://github.com/aviorstudio/spritesmith/releases">GitHub Releases</a>.</p><div class="listing"><div class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>spritesmith --version</code><button type="button" class="copy" data-copy aria-label="Copy check the version command" title="Copy" hidden></button></div></div>
+</section>
+<section>
+  <h2 id="connect">Connect the CLI to your account</h2>
+<p>Create a Clerk API key for your account. Set <code>SPRITESMITH_API_TOKEN</code> in your shell, or store the key as one line in a private <code>spritesmith/token</code> file. <code>spritesmith --help</code> shows the resolved path. If you use a file, restrict it to your user.</p><div class="listing"><div class="command-bar"><span class="terminal-prompt" aria-hidden="true">$</span><code>export SPRITESMITH_API_BASE=https://api.spritesmith.ai</code><button type="button" class="copy" data-copy aria-label="Copy set the API address command" title="Copy" hidden></button></div></div>
+</section>
+<section>
+  <h2 id="first-export">Download a pose</h2>
+<p>Use a fresh output path and choose an operation ID you can keep. This sends a generation request to your configured service and writes a PNG when the job finishes.</p><div class="listing"><div class="listing-bar"><strong><span class="terminal-icon" aria-hidden="true"></span>Terminal</strong><button type="button" class="copy" data-copy aria-label="Copy commands" title="Copy" hidden></button></div><pre tabindex="0"><code>spritesmith prompt --operation-id lantern-v1 --out lantern.png &#x27;A walking lantern with warm amber glass&#x27;</code></pre></div>
+</section>
+
+  </article>
+</div>
+  </main>
+</body>
+</html>
