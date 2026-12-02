@@ -31,6 +31,7 @@
 <a href="#configuration">Configure a service and token</a></div></details>
       <details open><summary>Usage</summary><div class="on-page-subsections" role="group" aria-label="Usage topics"><a href="#usage">Refine a sprite</a>
 <a href="#formats">Export a pose or animation</a>
+<a href="#models">Select the generation model</a>
 <a href="#automation">Read a result in a script</a></div></details>
       <details open><summary>Testing</summary><div class="on-page-subsections" role="group" aria-label="Testing topics"><a href="#testing">Check the installed client</a>
 <a href="#source">Verify a source checkout</a></div></details>
@@ -65,6 +66,10 @@
 <section>
   <h3 id="formats">Export a pose or animation</h3>
 <p>Choose PNG for a raster image or SVG to keep vector paths editable. The CLI exports the default pose in either format. Use the browser studio for animation sheets and individual frames.</p>
+</section>
+<section>
+  <h3 id="models">Select the generation model</h3>
+<p>The CLI uses Haiku by default. Use <code>--model opus</code> before the prompt to select Opus. The service keeps the model choice with the operation record. Keep the same selection when retrying the same operation.</p>
 </section>
 <section>
   <h3 id="automation">Read a result in a script</h3>
