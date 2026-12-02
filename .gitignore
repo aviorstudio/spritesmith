@@ -13,3 +13,6 @@ spritesmith.png
 /.ci-tools/
 
 /target/
+
+!/docs/**/*.png
+!/docs/**/*.svg
