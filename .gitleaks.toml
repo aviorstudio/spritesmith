@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Skip generated Cargo objects that may still be open on Windows"
+paths = ['''^\.artifacts[\\/]rust-target(?:[\\/]|$)''']

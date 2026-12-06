@@ -1,4 +1,2 @@
-# BEGIN GENERATED COOKBOOK SOURCE ATTRIBUTES v1
-/mise.toml -text
-/cookbook.toml -text
-# END GENERATED COOKBOOK SOURCE ATTRIBUTES v1
+*.sh text eol=lf
+/README.md text eol=lf
