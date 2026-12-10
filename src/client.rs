@@ -1,26 +1,123 @@
+//! The HTTP layer: one authenticated call against the API, with the token confined to https or loopback.
 use crate::{Result, token::Credential};
 use reqwest::{
-    Method, StatusCode, Url,
-    blocking::{Client, Response},
+    Method, Url,
+    blocking::Client,
     header::{ACCEPT, CONTENT_TYPE, LOCATION},
 };
 use serde_json::Value;
-use std::{
-    fs::{self, OpenOptions},
-    io::{self, Read, Write},
-    net::IpAddr,
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::{io::Read, net::IpAddr, time::Duration};
 
-pub struct Request {
-    pub model: String,
-    pub operation: String,
-    pub api: String,
-    pub out: String,
-    pub kind: String,
-    pub format: String,
-    pub prompt: String,
+pub const DEFAULT_API: &str = "https://api.spritesmith.ai";
+const BODY_LIMIT: u64 = 256 << 20;
+
+pub enum Body {
+    None,
+    Json(Value),
+    Multipart(Multipart),
+}
+
+/// A multipart/form-data body assembled by hand, so no extra dependency is needed.
+pub struct Multipart {
+    boundary: String,
+    data: Vec<u8>,
+}
+impl Multipart {
+    pub fn new() -> Self {
+        Self {
+            boundary: format!("spritesmith-{}", uuid::Uuid::new_v4().simple()),
+            data: Vec::new(),
+        }
+    }
+    fn header(&mut self, disposition: &str, content_type: Option<&str>) {
+        self.data.extend(
+            format!(
+                "--{}\r\nContent-Disposition: form-data; {disposition}\r\n",
+                self.boundary
+            )
+            .as_bytes(),
+        );
+        if let Some(content_type) = content_type {
+            self.data
+                .extend(format!("Content-Type: {content_type}\r\n").as_bytes());
+        }
+        self.data.extend(b"\r\n");
+    }
+    pub fn text(&mut self, name: &str, value: &str) {
+        self.header(&format!("name=\"{name}\""), None);
+        self.data.extend(value.as_bytes());
+        self.data.extend(b"\r\n");
+    }
+    pub fn file(&mut self, name: &str, filename: &str, content_type: &str, bytes: &[u8]) {
+        let filename: String = filename
+            .chars()
+            .map(|c| {
+                if c == '"' || c.is_control() || c == '\\' {
+                    '_'
+                } else {
+                    c
+                }
+            })
+            .collect();
+        self.header(
+            &format!("name=\"{name}\"; filename=\"{filename}\""),
+            Some(content_type),
+        );
+        self.data.extend(bytes);
+        self.data.extend(b"\r\n");
+    }
+    fn finish(mut self) -> (String, Vec<u8>) {
+        self.data
+            .extend(format!("--{}--\r\n", self.boundary).as_bytes());
+        (
+            format!("multipart/form-data; boundary={}", self.boundary),
+            self.data,
+        )
+    }
+}
+
+pub struct Reply {
+    pub content_type: String,
+    pub body: Vec<u8>,
+}
+impl Reply {
+    pub fn media_type(&self) -> String {
+        self.content_type
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase()
+    }
+    pub fn json(&self) -> Result<Value> {
+        serde_json::from_slice(&self.body)
+            .map_err(|e| format!("the API answered with invalid JSON: {e}").into())
+    }
+}
+
+/// A non-success answer from the API. The message is the server's own text.
+#[derive(Debug)]
+pub struct ApiError {
+    pub status: u16,
+    pub message: String,
+}
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+impl std::error::Error for ApiError {}
+
+/// The server's error text, verbatim: `error.message`, `error` or `message` from JSON, else the body.
+pub fn error_message(body: &[u8]) -> String {
+    if let Ok(v) = serde_json::from_slice::<Value>(body) {
+        for candidate in [&v["error"]["message"], &v["error"], &v["message"]] {
+            if let Some(text) = candidate.as_str().filter(|s| !s.is_empty()) {
+                return text.to_owned();
+            }
+        }
+    }
+    String::from_utf8_lossy(body).trim().to_owned()
 }
 
 pub fn check_transport(url: &Url) -> Result<()> {
@@ -35,80 +132,45 @@ pub fn check_transport(url: &Url) -> Result<()> {
     Err("refusing to send the spritesmith API token over plaintext to a remote host; configure an https:// API or unset SPRITESMITH_API_TOKEN".into())
 }
 
-pub fn check_output(path: &Path) -> Result<()> {
-    if path
-        .as_os_str()
-        .to_string_lossy()
-        .ends_with(['/', std::path::MAIN_SEPARATOR])
-    {
-        return Err(format!(
-            "--out {} names a directory; give a file path instead",
-            path.display()
-        )
-        .into());
-    }
-    match fs::symlink_metadata(path) {
-        Ok(info) if info.is_dir() => Err(format!(
-            "{} is a directory; give a file path instead",
-            path.display()
-        )
-        .into()),
-        Ok(_) => Err(format!(
-            "{} already exists, and spritesmith will not overwrite it",
-            path.display()
-        )
-        .into()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-    }
+pub struct Api {
+    base: String,
+    credential: Credential,
+    client: Client,
 }
 
-pub fn write_output(path: &Path, body: &mut impl Read) -> Result<()> {
-    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
-        fs::create_dir_all(parent)?;
-    }
-    let mut output = OpenOptions::new().write(true).create_new(true).open(path)?;
-    let result = io::copy(body, &mut output)
-        .and_then(|_| output.flush())
-        .and_then(|_| output.sync_all());
-    drop(output);
-    if let Err(error) = result {
-        if let Err(remove) = fs::remove_file(path) {
-            return Err(
-                format!("{error} (and incomplete output could not be removed: {remove})").into(),
-            );
+impl Api {
+    pub fn new(base: &str, credential: Credential) -> Result<Self> {
+        let url = Url::parse(base).map_err(|e| format!("invalid API base {base:?}: {e}"))?;
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err(format!("API base {base:?} must be an http(s) URL").into());
         }
-        return Err(error.into());
-    }
-    Ok(())
-}
-
-struct Session<'a> {
-    client: &'a Client,
-    credential: &'a Credential,
-    deadline: Instant,
-}
-
-impl Session<'_> {
-    fn send(
-        &self,
-        method: Method,
-        url: &str,
-        body: &[u8],
-        content_type: &str,
-        operation: &str,
-    ) -> Result<Response> {
-        let Self {
-            client,
+        if !credential.value.is_empty() {
+            check_transport(&url)?;
+        }
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .build()?;
+        Ok(Self {
+            base: base.trim_end_matches('/').to_owned(),
             credential,
-            deadline,
-        } = self;
-        let mut url = Url::parse(url)?;
+            client,
+        })
+    }
+
+    /// `path` starts with `/` and carries its own query string.
+    pub fn call(&self, method: Method, path: &str, body: Body) -> Result<Reply> {
+        let (content_type, bytes) = match body {
+            Body::None => (String::new(), Vec::new()),
+            Body::Json(v) => ("application/json".to_owned(), serde_json::to_vec(&v)?),
+            Body::Multipart(m) => m.finish(),
+        };
+        let mut url = Url::parse(&format!("{}{path}", self.base))?;
         let origin = url.host_str().unwrap_or("").to_owned();
-        let mut method = method;
-        let mut body = body;
+        let (mut method, mut send_body) = (method, !bytes.is_empty());
         for hop in 0..=10 {
-            if !credential.value.is_empty() {
+            if !self.credential.value.is_empty() {
                 check_transport(&url)?;
                 if url.host_str() != Some(origin.as_str()) {
                     return Err(
@@ -116,219 +178,82 @@ impl Session<'_> {
                     );
                 }
             }
-            let remaining = deadline
-                .checked_duration_since(Instant::now())
-                .ok_or("generation timeout")?;
-            let mut request = client
+            let mut request = self
+                .client
                 .request(method.clone(), url.clone())
-                .timeout(remaining)
-                .header(ACCEPT, "image/png, image/svg+xml, application/json");
-            if !body.is_empty() {
+                .timeout(Duration::from_secs(300))
+                .header(ACCEPT, "*/*");
+            if send_body {
                 request = request
-                    .header(CONTENT_TYPE, content_type)
-                    .body(body.to_vec());
+                    .header(CONTENT_TYPE, content_type.as_str())
+                    .body(bytes.clone());
             }
-            if !operation.is_empty() {
-                request = request.header("Idempotency-Key", operation);
+            if !self.credential.value.is_empty() {
+                request = request.bearer_auth(&self.credential.value);
             }
-            if !credential.value.is_empty() {
-                request = request.bearer_auth(&credential.value);
+            let response = request.send().map_err(|e| e.without_url())?;
+            let status = response.status();
+            if matches!(status.as_u16(), 301..=303 | 307 | 308)
+                && let Some(location) = response.headers().get(LOCATION)
+            {
+                if hop == 10 {
+                    return Err("stopped after 10 redirects".into());
+                }
+                url = url.join(location.to_str()?)?;
+                if matches!(status.as_u16(), 301..=303) {
+                    method = Method::GET;
+                    send_body = false;
+                }
+                continue;
             }
-            let response = request.send().map_err(|error| error.without_url())?;
-            if !matches!(response.status().as_u16(), 301..=303 | 307 | 308) {
-                return Ok(response);
+            let content_type = response
+                .headers()
+                .get(CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("")
+                .to_owned();
+            let mut data = Vec::new();
+            response.take(BODY_LIMIT + 1).read_to_end(&mut data)?;
+            if data.len() as u64 > BODY_LIMIT {
+                return Err("the API answer is larger than 256 MiB".into());
             }
-            let Some(location) = response.headers().get(LOCATION) else {
-                return Ok(response);
-            };
-            if hop == 10 {
-                return Err("stopped after 10 redirects".into());
+            if status.is_success() {
+                return Ok(Reply {
+                    content_type,
+                    body: data,
+                });
             }
-            url = url.join(location.to_str()?)?;
-            if matches!(response.status().as_u16(), 301..=303) && method != Method::HEAD {
-                method = Method::GET;
-                body = &[];
-            }
+            return Err(Box::new(ApiError {
+                status: status.as_u16(),
+                message: self.failure_message(status.as_u16(), &data),
+            }));
         }
         unreachable!()
     }
-}
 
-fn json_body(response: Response) -> Result<Value> {
-    let mut bytes = Vec::new();
-    response.take(4097).read_to_end(&mut bytes)?;
-    if bytes.len() > 4096 {
-        return Err("API returned oversized generation state".into());
-    }
-    Ok(serde_json::from_slice(&bytes)?)
-}
-
-fn await_generation(
-    client: &Client,
-    response: Response,
-    request: &Request,
-    credential: &Credential,
-    deadline: Instant,
-) -> Result<Response> {
-    let job = json_body(response)?;
-    let id = job["id"]
-        .as_str()
-        .filter(|id| {
-            id.len() == 32
-                && id
-                    .bytes()
-                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-        })
-        .ok_or("API returned an invalid generation identity")?;
-    let endpoint = format!("{}/v1/generations/{id}", request.api.trim_end_matches('/'));
-    loop {
-        let response = Session {
-            client,
-            credential,
-            deadline,
-        }
-        .send(Method::GET, &endpoint, &[], "", "")
-        .map_err(|error| format!("generation {id} remains recoverable: {error}"))?;
-        if response.status() != StatusCode::OK {
-            return Err(format!(
-                "generation {id} status unavailable ({})",
-                response.status().as_u16()
-            )
-            .into());
-        }
-        match json_body(response)?["status"].as_str().unwrap_or("") {
-            "succeeded" => {
-                return Session {
-                    client,
-                    credential,
-                    deadline,
-                }
-                .send(
-                    Method::GET,
-                    &format!("{endpoint}/result?format={}", request.format),
-                    &[],
-                    "",
-                    "",
-                );
-            }
-            "uncertain" => {
-                return Err(format!(
-                    "generation {id} needs reconciliation; no paid resubmission was attempted"
+    fn failure_message(&self, status: u16, data: &[u8]) -> String {
+        if status == 401 {
+            return if self.credential.value.is_empty() {
+                format!(
+                    "unauthorized: the API requires a spritesmith API token and none is configured.\n  Create a Clerk API key for your spritesmith account, then export {}=<token>\n  or write the token to {} and run: chmod 600 {}",
+                    crate::token::ENV,
+                    crate::token::hint(),
+                    crate::token::hint()
                 )
-                .into());
-            }
-            "failed" => return Err(format!("generation {id} failed").into()),
-            "receiving" | "queued" | "claimed" | "submitting" | "processing" => {
-                let remaining = deadline
-                    .checked_duration_since(Instant::now())
-                    .ok_or_else(|| format!("generation {id} remains recoverable: timeout"))?;
-                std::thread::sleep(remaining.min(Duration::from_millis(500)));
-            }
-            _ => return Err("API returned an unknown generation state".into()),
+            } else {
+                format!(
+                    "unauthorized: the API rejected the spritesmith API token from {}.\n  It may have been revoked or expired. Replace it and try again.",
+                    self.credential.source
+                )
+            };
         }
-    }
-}
-
-pub fn process(request: &Request, credential: &Credential) -> Result<()> {
-    let model = match request.model.as_str() {
-        "" | "haiku" | "anthropic/claude-haiku-5.5" => "anthropic/claude-haiku-5.5",
-        "opus" | "anthropic/claude-opus-5.5" => "anthropic/claude-opus-5.5",
-        _ => return Err("model must be haiku or opus".into()),
-    };
-    if request.kind != "vector" || !matches!(request.format.as_str(), "png" | "svg") {
-        return Err("choose vector/png or vector/svg".into());
-    }
-    let url = Url::parse(&request.api)?;
-    if !credential.value.is_empty() {
-        check_transport(&url)?;
-    }
-    let path = Path::new(&request.out);
-    check_output(path)?;
-    if request.prompt.trim().is_empty() {
-        return Err("prompt is required".into());
-    }
-    let operation = if request.operation.is_empty() {
-        uuid::Uuid::new_v4().simple().to_string()
-    } else {
-        request.operation.clone()
-    };
-    if operation.len() > 128
-        || !operation
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
-    {
-        return Err(
-            "invalid operation ID; use at most 128 letters, numbers, underscores or hyphens".into(),
-        );
-    }
-    let boundary = format!("spritesmith-{}", uuid::Uuid::new_v4().simple());
-    let mut body = String::new();
-    for (name, value) in [
-        ("kind", request.kind.as_str()),
-        ("workflow", "agent"),
-        ("subject", "character"),
-        ("agent_model", model),
-        ("prompt", request.prompt.as_str()),
-    ] {
-        body.push_str(&format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
-        ));
-    }
-    body.push_str(&format!("--{boundary}--\r\n"));
-    let deadline = Instant::now() + Duration::from_secs(600);
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let client = Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .retry(reqwest::retry::never())
-        .build()?;
-    let response=Session {client:&client,credential,deadline}.send(Method::POST,&format!("{}/v1/prompt",request.api.trim_end_matches('/')),body.as_bytes(),&format!("multipart/form-data; boundary={boundary}"),&operation).map_err(|error|format!("generation submission interrupted; retain --operation-id {operation} for a safe retry: {error}"))?;
-    let mut response = if response.status() == StatusCode::ACCEPTED {
-        await_generation(&client, response, request, credential, deadline)?
-    } else {
-        response
-    };
-    if response.status() == StatusCode::UNAUTHORIZED {
-        return Err(if credential.value.is_empty() {format!("unauthorized: this API requires a spritesmith API token and none is configured.\n  Create a Clerk API key for your spritesmith account, then export {}=<token>\n  or write the token to {} and run: chmod 600 {}",crate::token::ENV,crate::token::hint(),crate::token::hint())}else{format!("unauthorized: the API rejected the spritesmith API token from {}.\n  It may have been revoked, or it may have expired. Replace it and try again.",credential.source)}.into());
-    }
-    if !response.status().is_success() {
-        let status = response.status();
-        let mut data = String::new();
-        response.take(65537).read_to_string(&mut data)?;
-        let message = serde_json::from_str::<Value>(&data)
-            .ok()
-            .and_then(|v| {
-                v["error"]["message"]
-                    .as_str()
-                    .or_else(|| v["error"].as_str())
-                    .map(str::to_owned)
-            })
-            .filter(|s| !s.is_empty())
-            .unwrap_or_default();
-        return Err(if message.is_empty() {
-            format!("API returned {status}")
+        let message = error_message(data);
+        if message.is_empty() {
+            format!("API returned status {status}")
         } else {
             message
         }
-        .into());
     }
-    let expected = if request.format == "svg" {
-        "image/svg+xml"
-    } else {
-        "image/png"
-    };
-    if response
-        .headers()
-        .get(CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(';').next())
-        .map(str::trim)
-        != Some(expected)
-    {
-        return Err(
-            "the API answered with content type that is not the sprite format requested".into(),
-        );
-    }
-    write_output(path, &mut response)
 }
 
 #[cfg(test)]
@@ -352,5 +277,29 @@ mod tests {
         ] {
             assert!(check_transport(&Url::parse(refused).unwrap()).is_err());
         }
+    }
+    #[test]
+    fn server_error_text_is_passed_through_verbatim() {
+        let compile = "rig.ts:3:7 error TS2304: Cannot find name 'arm'";
+        assert_eq!(
+            error_message(format!("{{\"error\":{{\"message\":{compile:?}}}}}").as_bytes()),
+            compile
+        );
+        assert_eq!(error_message(b"{\"error\":\"plain\"}"), "plain");
+        assert_eq!(error_message(b"{\"message\":\"m\"}"), "m");
+        assert_eq!(error_message(b"  raw text\n"), "raw text");
+        assert_eq!(error_message(b""), "");
+    }
+    #[test]
+    fn multipart_bodies_carry_text_and_files() {
+        let mut m = Multipart::new();
+        m.text("parts", "[]");
+        m.file("sheet", "a\"b.png", "image/png", b"\x89PNG");
+        let (ct, data) = m.finish();
+        let text = String::from_utf8_lossy(&data);
+        assert!(ct.starts_with("multipart/form-data; boundary=spritesmith-"));
+        assert!(text.contains("name=\"parts\"\r\n\r\n[]\r\n"));
+        assert!(text.contains("filename=\"a_b.png\""));
+        assert!(text.trim_end().ends_with("--"));
     }
 }
