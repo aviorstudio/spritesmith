@@ -784,7 +784,7 @@ fn default_skill_dir() -> Result<PathBuf> {
         .or_else(|| std::env::var_os("USERPROFILE"))
         .filter(|h| !h.is_empty())
         .ok_or("cannot find your home directory; pass --dir DIR")?;
-    Ok(PathBuf::from(home).join(".claude/skills/spritesmith"))
+    Ok(PathBuf::from(home).join(".claude").join("skills").join("spritesmith"))
 }
 
 #[cfg(test)]
