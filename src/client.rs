@@ -276,7 +276,6 @@ pub fn process(request: &Request, credential: &Credential) -> Result<()> {
     }
     body.push_str(&format!("--{boundary}--\r\n"));
     let deadline = Instant::now() + Duration::from_secs(600);
-    let _ = rustls::crypto::ring::default_provider().install_default();
     let client = Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
