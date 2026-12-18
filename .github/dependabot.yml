@@ -142,4 +142,15 @@ updates:
     interval: weekly
     time: 09:25
     timezone: Etc/UTC
+- cooldown:
+    default-days: 3
+  directories:
+  - /sdk
+  open-pull-requests-limit: 5
+  package-ecosystem: npm
+  schedule:
+    day: monday
+    interval: weekly
+    time: 09:25
+    timezone: Etc/UTC
 version: 2
