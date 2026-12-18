@@ -1,6 +1,7 @@
 [tools]
 "python" = "3.13.11"
 "rust" = "1.94.0"
+node = "24.18.1"
 "actionlint" = "1.7.12"
 "shellcheck" = "0.11.0"
 "aqua:rustsec/rustsec/cargo-audit" = "0.22.2"
@@ -28,7 +29,7 @@ shell = "bash -euo pipefail -c"
 
 [tasks.setup]
 description = "Prepare pinned tools, locked dependencies and runtime files"
-run = ["mise install --locked", "mise exec -- akros --fetch", "mise exec -- rustup component add rustfmt clippy", "mise exec -- 'cargo' 'fetch' '--locked' '--manifest-path' 'Cargo.toml'"]
+run = ["mise install --locked", "mise exec -- akros --fetch", "mise exec -- rustup component add rustfmt clippy", "mise exec -- 'cargo' 'fetch' '--locked' '--manifest-path' 'Cargo.toml'", "npm --prefix sdk ci --ignore-scripts --no-audit --no-fund"]
 shell = "bash -euo pipefail -c"
 
 [tasks.fmt]
@@ -38,17 +39,24 @@ shell = "bash -euo pipefail -c"
 
 [tasks.clean]
 description = "Remove generated outputs"
-run = ["akros clean 'dist' 'target' '.artifacts/build' '.artifacts/rust-target' '.artifacts/native-package' '.artifacts/advisory-db' '.artifacts/fixtures'"]
+run = ["akros clean 'dist' 'target' '.artifacts/build' '.artifacts/rust-target' '.artifacts/native-package' '.artifacts/advisory-db' '.artifacts/fixtures' '.artifacts/authoring' 'sdk/dist'"]
 shell = "bash -euo pipefail -c"
 
 [tasks.build]
 description = "Build and package the host executables"
-run = ["""suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; COMMIT=$(git rev-parse HEAD); VERSION=${AKROS_RELEASE_TAG:-${VERSION:-dev}}; DATE=${AKROS_RELEASE_DATE:-${DATE:-unknown}}; env COMMIT="$COMMIT" VERSION="$VERSION" DATE="$DATE" 'cargo' 'build' '--locked' '--offline' '--manifest-path' 'Cargo.toml' '--bin' 'spritesmith' '--release'; actual=$("${CARGO_TARGET_DIR:-target}/release/spritesmith$suffix" '--version') && expected=$(printf '%s' '' 'spritesmith' ' ' "$VERSION" ' (' "$COMMIT" ')') && test "$actual" = "$expected"""", "mkdir -p .artifacts/build", 'suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; install -m 755 "${CARGO_TARGET_DIR:-target}/release/spritesmith$suffix" ".artifacts/build/spritesmith$suffix"', "akros clean dist", """akros package --tag "${AKROS_RELEASE_TAG:-build}" --binary 'spritesmith' --output dist --archive-files 'README.md'""", """jq -nc --arg revision "$(git rev-parse HEAD)" --arg version "${AKROS_RELEASE_TAG:-${VERSION:-dev}}" '{revision: $revision, version: $version}' > dist/release.json""", "{ git rev-parse HEAD && git diff --binary HEAD --; } | $(if command -v sha256sum >/dev/null; then printf '%s' sha256sum; else printf '%s' 'shasum -a 256'; fi) > .artifacts/build/source.sha256", """suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; $(if command -v sha256sum >/dev/null; then printf '%s' sha256sum; else printf '%s' 'shasum -a 256'; fi) ".artifacts/build/spritesmith$suffix" > .artifacts/build/executable.sha256"""]
+depends = ["build:sdk"]
+run = ["""suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; COMMIT=$(git rev-parse HEAD); VERSION=${AKROS_RELEASE_TAG:-${VERSION:-dev}}; DATE=${AKROS_RELEASE_DATE:-${DATE:-unknown}}; env COMMIT="$COMMIT" VERSION="$VERSION" DATE="$DATE" 'cargo' 'build' '--locked' '--offline' '--manifest-path' 'Cargo.toml' '--bin' 'spritesmith' '--release'; actual=$("${CARGO_TARGET_DIR:-target}/release/spritesmith$suffix" '--version') && expected=$(printf '%s' '' 'spritesmith' ' ' "$VERSION" ' (' "$COMMIT" ')') && test "$actual" = "$expected"""", "mkdir -p .artifacts/build", 'suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; install -m 755 "${CARGO_TARGET_DIR:-target}/release/spritesmith$suffix" ".artifacts/build/spritesmith$suffix"', "akros clean dist", """akros package --tag "${AKROS_RELEASE_TAG:-build}" --binary 'spritesmith' --output dist --archive-files 'README.md,LICENSE'""", """jq -nc --arg revision "$(git rev-parse HEAD)" --arg version "${AKROS_RELEASE_TAG:-${VERSION:-dev}}" '{revision: $revision, version: $version}' > dist/release.json""", "{ git rev-parse HEAD && git diff --binary HEAD --; } | $(if command -v sha256sum >/dev/null; then printf '%s' sha256sum; else printf '%s' 'shasum -a 256'; fi) > .artifacts/build/source.sha256", """suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; $(if command -v sha256sum >/dev/null; then printf '%s' sha256sum; else printf '%s' 'shasum -a 256'; fi) ".artifacts/build/spritesmith$suffix" > .artifacts/build/executable.sha256"""]
 shell = "bash -euo pipefail -c"
 
 [tasks."build:native"]
 description = "Build and package the selected native target"
-run = ['test -n "$AKROS_RUST_TARGET"', 'case "$AKROS_RUST_ARCH" in x86_64|arm64) ;; *) exit 1 ;; esac', """suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; case "$AKROS_RUST_TARGET" in *-pc-windows-msvc) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static" ;; esac; COMMIT=$(git rev-parse HEAD); VERSION=${AKROS_RELEASE_TAG:-${VERSION:-dev}}; DATE=${AKROS_RELEASE_DATE:-${DATE:-unknown}}; env COMMIT="$COMMIT" VERSION="$VERSION" DATE="$DATE" 'cargo' 'build' '--locked' '--offline' '--manifest-path' 'Cargo.toml' '--bin' 'spritesmith' '--release' --target "$AKROS_RUST_TARGET"; actual=$("${CARGO_TARGET_DIR:-target}/$AKROS_RUST_TARGET/release/spritesmith$suffix" '--version') && expected=$(printf '%s' '' 'spritesmith' ' ' "$VERSION" ' (' "$COMMIT" ')') && test "$actual" = "$expected"""", "mkdir -p .artifacts/build", 'suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; install -m 755 "${CARGO_TARGET_DIR:-target}/$AKROS_RUST_TARGET/release/spritesmith$suffix" ".artifacts/build/spritesmith$suffix"', "akros clean dist", """akros package --tag "${AKROS_RELEASE_TAG:-build}" --binary 'spritesmith' --target "$AKROS_RUST_TARGET" --output dist --archive-files 'README.md' --static-windows-crt true""", """jq -nc --arg revision "$(git rev-parse HEAD)" --arg version "${AKROS_RELEASE_TAG:-${VERSION:-dev}}" '{revision: $revision, version: $version}' > dist/release.json""", "{ git rev-parse HEAD && git diff --binary HEAD --; } | $(if command -v sha256sum >/dev/null; then printf '%s' sha256sum; else printf '%s' 'shasum -a 256'; fi) > .artifacts/build/source.sha256", """suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; $(if command -v sha256sum >/dev/null; then printf '%s' sha256sum; else printf '%s' 'shasum -a 256'; fi) ".artifacts/build/spritesmith$suffix" > .artifacts/build/executable.sha256"""]
+depends = ["build:sdk"]
+run = ['test -n "$AKROS_RUST_TARGET"', 'case "$AKROS_RUST_ARCH" in x86_64|arm64) ;; *) exit 1 ;; esac', """suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; case "$AKROS_RUST_TARGET" in *-pc-windows-msvc) export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static" ;; esac; COMMIT=$(git rev-parse HEAD); VERSION=${AKROS_RELEASE_TAG:-${VERSION:-dev}}; DATE=${AKROS_RELEASE_DATE:-${DATE:-unknown}}; env COMMIT="$COMMIT" VERSION="$VERSION" DATE="$DATE" 'cargo' 'build' '--locked' '--offline' '--manifest-path' 'Cargo.toml' '--bin' 'spritesmith' '--release' --target "$AKROS_RUST_TARGET"; actual=$("${CARGO_TARGET_DIR:-target}/$AKROS_RUST_TARGET/release/spritesmith$suffix" '--version') && expected=$(printf '%s' '' 'spritesmith' ' ' "$VERSION" ' (' "$COMMIT" ')') && test "$actual" = "$expected"""", "mkdir -p .artifacts/build", 'suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; install -m 755 "${CARGO_TARGET_DIR:-target}/$AKROS_RUST_TARGET/release/spritesmith$suffix" ".artifacts/build/spritesmith$suffix"', "akros clean dist", """akros package --tag "${AKROS_RELEASE_TAG:-build}" --binary 'spritesmith' --target "$AKROS_RUST_TARGET" --output dist --archive-files 'README.md,LICENSE' --static-windows-crt true""", """jq -nc --arg revision "$(git rev-parse HEAD)" --arg version "${AKROS_RELEASE_TAG:-${VERSION:-dev}}" '{revision: $revision, version: $version}' > dist/release.json""", "{ git rev-parse HEAD && git diff --binary HEAD --; } | $(if command -v sha256sum >/dev/null; then printf '%s' sha256sum; else printf '%s' 'shasum -a 256'; fi) > .artifacts/build/source.sha256", """suffix=; case "${AKROS_RUST_TARGET:-}:$(uname -s)" in *-windows-*:*|*:MINGW*|*:MSYS*|*:CYGWIN*) suffix=.exe ;; esac; $(if command -v sha256sum >/dev/null; then printf '%s' sha256sum; else printf '%s' 'shasum -a 256'; fi) ".artifacts/build/spritesmith$suffix" > .artifacts/build/executable.sha256"""]
+shell = "bash -euo pipefail -c"
+
+[tasks."build:sdk"]
+description = "Build and package the authoring SDK"
+run = ["npm --prefix sdk run build", "mkdir -p .artifacts/authoring", "npm pack ./sdk --ignore-scripts --pack-destination .artifacts/authoring"]
 shell = "bash -euo pipefail -c"
 
 [tasks."test:lint"]
@@ -74,17 +82,17 @@ except subprocess.TimeoutExpired:
             pass
     process.wait()
     raise SystemExit(124)
-' 300 python 'tests/public_boundary_test.py'; fi""", "actionlint", "akros check"]
+' 300 python 'tests/public_boundary_test.py'; fi""", "actionlint", "akros check", "npm --prefix sdk run check"]
 shell = "bash -euo pipefail -c"
 
 [tasks."test:unit"]
-description = "Run Cargo and UI unit checks"
-run = ["'cargo' 'test' '--locked' '--offline' '--manifest-path' 'Cargo.toml'"]
+description = "Run Cargo and authoring SDK unit checks"
+run = ["'cargo' 'test' '--locked' '--offline' '--manifest-path' 'Cargo.toml'", "npm --prefix sdk test"]
 shell = "bash -euo pipefail -c"
 
 [tasks."test:security"]
 description = "Check source and locked Rust and npm dependencies"
-run = ["akros recipe security --cargo"]
+run = ["akros recipe security --cargo", "npm --prefix sdk audit --package-lock-only --audit-level=high"]
 shell = "bash -euo pipefail -c"
 
 [tasks."test:integration"]

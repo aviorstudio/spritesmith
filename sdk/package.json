@@ -1,0 +1,29 @@
+{
+  "name": "@spritesmith/authoring",
+  "version": "0.0.0",
+  "description": "TypeScript contracts and local validation for Spritesmith source",
+  "license": "MIT",
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./rig": {
+      "types": "./rig.d.ts"
+    },
+    "./source": {
+      "types": "./source.d.ts"
+    }
+  },
+  "files": ["dist", "rig.d.ts", "source.d.ts", "examples"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.examples.json",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

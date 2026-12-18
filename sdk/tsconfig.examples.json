@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "paths": {
+      "@spritesmith/authoring": ["./src/index.ts"]
+    }
+  },
+  "include": ["src", "examples", "source.d.ts", "rig.d.ts"]
+}

@@ -13,6 +13,10 @@ spritesmith.png
 /.ci-tools/
 
 /target/
+/sdk/node_modules/
+/sdk/dist/
 
 !/docs/**/*.png
 !/docs/**/*.svg
+__pycache__/
+*.pyc
