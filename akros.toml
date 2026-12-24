@@ -16,3 +16,6 @@ managed = ["nicodes/komizo/*"]
 name = "Spritesmith"
 kind = "tool"
 component = "spritesmith"
+[workflows]
+ci = "rust-cli-native"
+merge = "ci-legacy"
